@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Blaze Arena Admin</title>
+<style>
+  :root { --bg: #0b0e14; --card: #151a24; --accent: #ff4655; --gold: #ffb800; --green: #00c853; --text: #fff; }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; }
+  body { background: var(--bg); color: var(--text); padding: 14px; max-width: 520px; margin: auto; }
+  .card { background: var(--card); padding: 14px; border-radius: 10px; margin-bottom: 14px; border: 1px solid #242c3d; }
+  input, select { width: 100%; padding: 10px; margin: 6px 0; background: #0f131c; border: 1px solid #2a3242; border-radius: 6px; color: #fff; }
+  button { padding: 10px 14px; border: none; border-radius: 6px; font-weight: 700; cursor: pointer; margin-top: 5px; }
+  .btn-red { background: var(--accent); color: #fff; width: 100%; }
+  .btn-green { background: var(--green); color: #000; }
+  .btn-gold { background: var(--gold); color: #000; }
+  .row { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #222938; padding: 8px 0; font-size: 13px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+
+<div id="pinScreen" class="card" style="margin-top:60px; text-align:center;">
+  <h2 style="color:var(--accent);">BLAZE ADMIN</h2>
+  <input type="password" id="pinInput" placeholder="Enter Admin PIN">
+  <button class="btn-red" onclick="unlock()">Unlock Panel</button>
+</div>
+
+<div id="panel" class="hidden">
+  <h2 style="color:var(--accent); margin-bottom:12px;">Blaze Arena Control Panel</h2>
+
+  <!-- UPI SETTING -->
+  <div class="card">
+    <h4>1. Set Deposit UPI ID</h4>
+    <input type="text" id="upiField" placeholder="yourname@okaxis">
+    <button class="btn-gold" onclick="saveUpi()">Save UPI ID</button>
+  </div>
+
+  <!-- CREATE MATCH -->
+  <div class="card">
+    <h4>2. Create New Tournament</h4>
+    <input type="text" id="mTitle" placeholder="Match Title (e.g. Bermuda Solo Rush)">
+    <select id="mMode"><option>Solo</option><option>Duo</option><option>Squad</option></select>
+    <input type="text" id="mMap" placeholder="Map (Bermuda / Purgatory / CS)">
+    <input type="text" id="mTime" placeholder="Time (e.g. Today 8:00 PM)">
+    <input type="number" id="mEntry" placeholder="Entry Fee (₹)">
+    <input type="number" id="mPrize" placeholder="Total Prize Pool (₹)">
+    <input type="number" id="mKill" placeholder="Per Kill Reward (₹)">
+    <input type="number" id="mMax" placeholder="Max Players (e.g. 48)">
+    <button class="btn-red" onclick="createMatch()">Publish Match</button>
+  </div>
+
+  <!-- PENDING DEPOSITS & WITHDRAWALS -->
+  <div class="card">
+    <h4>3. Pending Payments (Deposits & Withdraws)</h4>
+    <div id="pendingTx">Loading...</div>
+  </div>
+
+  <!-- MANAGE MATCHES & ROOM ID -->
+  <div class="card">
+    <h4>4. Manage Matches, Room ID & Winners</h4>
+    <div id="adminMatches">Loading...</div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getFirestore, doc, setDoc, updateDoc, deleteDoc, collection, addDoc, onSnapshot, query, where, orderBy, increment } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAGwRCMymvs2Ia288gdPrkUOTyFbxL9n9w",
+  authDomain: "blaze-arena-432cd.firebaseapp.com",
+  projectId: "blaze-arena-432cd",
+  storageBucket: "blaze-arena-432cd.firebasestorage.app",
+  messagingSenderId: "333110054974",
+  appId: "1:333110054974:web:blazearena"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const ADMIN_PIN = "2026";
+
+window.unlock = () => {
+  if (document.getElementById('pinInput').value === ADMIN_PIN) {
+    document.getElementById('pinScreen').classList.add('hidden');
+    document.getElementById('panel').classList.remove('hidden');
+    initAdmin();
+  } else alert('Wrong PIN');
+};
+
+function initAdmin() {
+  onSnapshot(doc(db, 'settings', 'payment'), s => { if (s.exists()) document.getElementById('upiField').value = s.data().upiId; });
+
+  const txQ = query(collection(db, 'transactions'), where('status', '==', 'pending'));
+  onSnapshot(txQ, snap => {
+    const box = document.getElementById('pendingTx');
+    box.innerHTML = snap.empty ? 'No pending requests.' : '';
+    snap.forEach(d => {
+      const t = d.data();
+      box.innerHTML += `
+        <div class="row">
+          <div>
+            <strong>${t.userName}</strong> (${t.type.toUpperCase()} ₹${t.amount})<br>
+            <span style="color:var(--gold);">${t.utr ? 'UTR: ' + t.utr : 'UPI: ' + t.upi}</span>
+          </div>
+          <div>
+            <button class="btn-green" onclick="approveTx('${d.id}','${t.uid}','${t.type}',${t.amount})">✓</button>
+            <button style="background:#ff4655;color:#fff;" onclick="rejectTx('${d.id}','${t.uid}','${t.type}',${t.amount})">✕</button>
+          </div>
+        </div>`;
+    });
+  });
+
+  const mQ = query(collection(db, 'matches'), orderBy('createdAt', 'desc'));
+  onSnapshot(mQ, snap => {
+    const box = document.getElementById('adminMatches');
+    box.innerHTML = '';
+    snap.forEach(d => {
+      const m = d.data();
+      const playersHtml = (m.players || []).map(p => `
+        <div style="font-size:12px; margin:4px 0; display:flex; justify-content:space-between;">
+          <span>${p.name} (UID: ${p.ffUid})</span>
+          <button class="btn-gold" style="padding:3px 8px;" onclick="sendPrize('${p.uid}','${p.name}')">+ Prize</button>
+        </div>`).join('');
+
+      box.innerHTML += `
+        <div style="border:1px solid #2b3547; padding:10px; border-radius:8px; margin-bottom:10px;">
+          <strong>${m.title}</strong> (${(m.players || []).length}/${m.maxPlayers} joined)
+          <input type="text" id="rid_${d.id}" value="${m.roomId || ''}" placeholder="Room ID">
+          <input type="text" id="rpass_${d.id}" value="${m.roomPass || ''}" placeholder="Room Password">
+          <button class="btn-green" onclick="updateRoom('${d.id}')">Update Room ID/Pass</button>
+          <button style="background:#333;color:#fff;" onclick="delMatch('${d.id}')">Delete</button>
+          <div style="margin-top:8px;"><strong>Joined Players:</strong>${playersHtml || '<p style="font-size:12px;color:#777;">None yet</p>'}</div>
+        </div>`;
+    });
+  });
+}
+
+window.saveUpi = async () => {
+  await setDoc(doc(db, 'settings', 'payment'), { upiId: document.getElementById('upiField').value.trim() });
+  alert('UPI Saved!');
+};
+
+window.createMatch = async () => {
+  await addDoc(collection(db, 'matches'), {
+    title: document.getElementById('mTitle').value,
+    mode: document.getElementById('mMode').value,
+    map: document.getElementById('mMap').value,
+    time: document.getElementById('mTime').value,
+    entry: Number(document.getElementById('mEntry').value),
+    prize: Number(document.getElementById('mPrize').value),
+    perKill: Number(document.getElementById('mKill').value),
+    maxPlayers: Number(document.getElementById('mMax').value),
+    roomId: '', roomPass: '', players: [], createdAt: Date.now()
+  });
+  alert('Match Live!');
+};
+
+window.updateRoom = async (id) => {
+  await updateDoc(doc(db, 'matches', id), {
+    roomId: document.getElementById('rid_' + id).value,
+    roomPass: document.getElementById('rpass_' + id).value
+  });
+  alert('Room ID & Password Updated!');
+};
+
+window.delMatch = async (id) => { if (confirm('Delete match?')) await deleteDoc(doc(db, 'matches', id)); };
+
+window.approveTx = async (txId, uid, type, amt) => {
+  if (type === 'deposit') await updateDoc(doc(db, 'users', uid), { wallet: increment(amt) });
+  await updateDoc(doc(db, 'transactions', txId), { status: 'approved' });
+};
+
+window.rejectTx = async (txId, uid, type, amt) => {
+  if (type === 'withdraw') await updateDoc(doc(db, 'users', uid), { wallet: increment(amt) });
+  await updateDoc(doc(db, 'transactions', txId), { status: 'rejected' });
+};
+
+window.sendPrize = async (uid, name) => {
+  const prize = Number(prompt(`Enter winning amount (₹) to add for ${name}:`));
+  if (prize > 0) {
+    await updateDoc(doc(db, 'users', uid), { wallet: increment(prize) });
+    alert(`₹${prize} added to ${name}'s wallet!`);
+  }
+};
+</script>
+</body>
+</html>

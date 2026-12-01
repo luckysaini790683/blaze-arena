@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Blaze Arena</title>
+<style>
+  :root { --bg: #0b0e14; --card: #151a24; --accent: #ff4655; --gold: #ffb800; --text: #ffffff; --muted: #8b949e; --green: #00c853; }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, sans-serif; }
+  body { background: var(--bg); color: var(--text); padding-bottom: 75px; }
+  .header { background: var(--card); padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #222938; position: sticky; top: 0; z-index: 10; }
+  .brand { font-size: 20px; font-weight: 800; letter-spacing: 0.5px; color: var(--accent); }
+  .brand span { color: #fff; }
+  .wallet-pill { background: #1e2533; padding: 6px 12px; border-radius: 20px; font-weight: 700; font-size: 14px; color: var(--gold); border: 1px solid #2f394d; }
+  .container { padding: 14px; max-width: 500px; margin: auto; }
+  .card { background: var(--card); border-radius: 12px; padding: 15px; margin-bottom: 14px; border: 1px solid #222938; }
+  input, select { width: 100%; padding: 12px; margin: 8px 0; background: #0f131c; border: 1px solid #2a3242; border-radius: 8px; color: #fff; font-size: 14px; }
+  .btn { width: 100%; padding: 12px; border: none; border-radius: 8px; font-weight: 700; font-size: 15px; cursor: pointer; margin-top: 6px; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-green { background: var(--green); color: #000; }
+  .btn-outline { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
+  .btn:disabled { background: #333; color: #777; cursor: not-allowed; }
+  .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; background: #262f40; color: var(--gold); }
+  .match-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; text-align: center; background: #0f131c; padding: 10px; border-radius: 8px; }
+  .match-grid div span { display: block; font-size: 11px; color: var(--muted); }
+  .match-grid div strong { font-size: 14px; color: #fff; }
+  .room-box { background: #102a1c; border: 1px dashed var(--green); padding: 10px; border-radius: 8px; margin-top: 10px; font-size: 13px; color: #a5f3c4; }
+  .nav { position: fixed; bottom: 0; left: 0; right: 0; background: var(--card); display: flex; border-top: 1px solid #222938; z-index: 20; }
+  .nav button { flex: 1; padding: 12px 5px; background: none; border: none; color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; }
+  .nav button.active { color: var(--accent); border-top: 2px solid var(--accent); }
+  .hidden { display: none !important; }
+  .tx-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #222938; font-size: 13px; }
+  .status-pending { color: var(--gold); } .status-approved { color: var(--green); } .status-rejected { color: var(--accent); }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="brand">BLAZE <span>ARENA</span></div>
+  <div id="topWallet" class="wallet-pill hidden">₹0</div>
+</div>
+
+<!-- AUTH SCREEN -->
+<div id="authScreen" class="container">
+  <div class="card">
+    <h2 id="authTitle" style="margin-bottom:6px;">Player Login</h2>
+    <p style="color:var(--muted); font-size:13px; margin-bottom:10px;">Compete in daily Free Fire tournaments</p>
+    <div id="signupFields" class="hidden">
+      <input type="text" id="regName" placeholder="In-Game Name (IGN)">
+      <input type="number" id="regUid" placeholder="Free Fire UID (e.g. 2544915128)">
+    </div>
+    <input type="email" id="authEmail" placeholder="Email Address">
+    <input type="password" id="authPass" placeholder="Password (min 6 chars)">
+    <button class="btn btn-primary" onclick="handleAuth()" id="authBtn">Login</button>
+    <p style="text-align:center; margin-top:12px; font-size:13px; color:var(--muted);">
+      <span id="toggleText">New player?</span> 
+      <a href="#" style="color:var(--accent); font-weight:700;" onclick="toggleAuthMode()">Create Account</a>
+    </p>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="appScreen" class="container hidden">
+  <!-- MATCHES TAB -->
+  <div id="tabMatches">
+    <h3 style="margin-bottom:10px;">Live & Upcoming Matches</h3>
+    <div id="matchList">Loading matches...</div>
+  </div>
+
+  <!-- WALLET TAB -->
+  <div id="tabWallet" class="hidden">
+    <div class="card" style="text-align:center;">
+      <span style="color:var(--muted); font-size:13px;">Available Balance</span>
+      <h1 id="walletBal" style="font-size:34px; color:var(--gold); margin:6px 0;">₹0</h1>
+      <div style="display:flex; gap:10px; margin-top:10px;">
+        <button class="btn btn-green" onclick="showBox('depositBox')">+ Add Cash</button>
+        <button class="btn btn-outline" onclick="showBox('withdrawBox')">Withdraw</button>
+      </div>
+    </div>
+
+    <div id="depositBox" class="card hidden">
+      <h4>Add Money via UPI</h4>
+      <p style="font-size:12px; color:var(--muted); margin:6px 0;">Send money to the UPI ID below and submit the 12-digit UTR/Ref number.</p>
+      <div style="background:#0f131c; padding:10px; border-radius:8px; display:flex; justify-content:space-between; align-items:center; margin:8px 0;">
+        <strong id="adminUpiText" style="color:var(--gold);">Loading UPI...</strong>
+        <button style="background:var(--accent); color:#fff; border:none; padding:5px 10px; border-radius:6px; font-size:12px;" onclick="copyUpi()">Copy</button>
+      </div>
+      <input type="number" id="depAmt" placeholder="Amount (₹)">
+      <input type="text" id="depUtr" placeholder="12-Digit UPI UTR / Transaction ID">
+      <button class="btn btn-primary" onclick="submitDeposit()">Submit Deposit Request</button>
+    </div>
+
+    <div id="withdrawBox" class="card hidden">
+      <h4>Withdraw Winnings</h4>
+      <p style="font-size:12px; color:var(--muted); margin:6px 0;">Minimum withdrawal ₹50. Processed within 2 hours.</p>
+      <input type="number" id="withAmt" placeholder="Withdraw Amount (₹)">
+      <input type="text" id="withUpi" placeholder="Your UPI ID (e.g. name@oksbi)">
+      <button class="btn btn-primary" onclick="submitWithdraw()">Request Withdraw</button>
+    </div>
+
+    <div class="card">
+      <h4 style="margin-bottom:8px;">Recent Transactions</h4>
+      <div id="txList">No transactions yet.</div>
+    </div>
+  </div>
+
+  <!-- PROFILE TAB -->
+  <div id="tabProfile" class="hidden">
+    <div class="card">
+      <h3 id="profName">Player</h3>
+      <p style="color:var(--muted); font-size:13px; margin-top:4px;">FF UID: <strong id="profUid" style="color:#fff;">-</strong></p>
+      <p style="color:var(--muted); font-size:13px; margin-top:4px;">Email: <span id="profEmail">-</span></p>
+      <button class="btn btn-outline" style="margin-top:15px;" onclick="logout()">Logout</button>
+    </div>
+  </div>
+</div>
+
+<div id="bottomNav" class="nav hidden">
+  <button class="active" onclick="switchTab('Matches', this)">Matches</button>
+  <button onclick="switchTab('Wallet', this)">Wallet</button>
+  <button onclick="switchTab('Profile', this)">Profile</button>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { getFirestore, doc, setDoc, getDoc, updateDoc, collection, addDoc, onSnapshot, query, where, orderBy, arrayUnion, increment } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAGwRCMymvs2Ia288gdPrkUOTyFbxL9n9w",
+  authDomain: "blaze-arena-432cd.firebaseapp.com",
+  projectId: "blaze-arena-432cd",
+  storageBucket: "blaze-arena-432cd.firebasestorage.app",
+  messagingSenderId: "333110054974",
+  appId: "1:333110054974:web:blazearena"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+let isSignup = false;
+let currentUser = null;
+let userData = null;
+
+window.toggleAuthMode = () => {
+  isSignup = !isSignup;
+  document.getElementById('authTitle').innerText = isSignup ? 'Create Player Account' : 'Player Login';
+  document.getElementById('authBtn').innerText = isSignup ? 'Sign Up' : 'Login';
+  document.getElementById('toggleText').innerText = isSignup ? 'Already registered?' : 'New player?';
+  document.getElementById('signupFields').classList.toggle('hidden', !isSignup);
+};
+
+window.handleAuth = async () => {
+  const email = document.getElementById('authEmail').value.trim();
+  const pass = document.getElementById('authPass').value.trim();
+  if (!email || !pass) return alert('Enter email and password');
+  try {
+    if (isSignup) {
+      const name = document.getElementById('regName').value.trim();
+      const uid = document.getElementById('regUid').value.trim();
+      if (!name || !uid) return alert('Enter IGN and Free Fire UID');
+      const cred = await createUserWithEmailAndPassword(auth, email, pass);
+      await setDoc(doc(db, 'users', cred.user.uid), { name, ffUid: uid, email, wallet: 0, createdAt: Date.now() });
+    } else {
+      await signInWithEmailAndPassword(auth, email, pass);
+    }
+  } catch (e) { alert(e.message); }
+};
+
+window.logout = () => signOut(auth);
+
+onAuthStateChanged(auth, (user) => {
+  currentUser = user;
+  document.getElementById('authScreen').classList.toggle('hidden', !!user);
+  document.getElementById('appScreen').classList.toggle('hidden', !user);
+  document.getElementById('bottomNav').classList.toggle('hidden', !user);
+  document.getElementById('topWallet').classList.toggle('hidden', !user);
+  if (user) {
+    loadUserData(user.uid);
+    loadMatches();
+    loadSettings();
+    loadTransactions(user.uid);
+  }
+});
+
+function loadUserData(uid) {
+  onSnapshot(doc(db, 'users', uid), (snap) => {
+    if (snap.exists()) {
+      userData = snap.data();
+      document.getElementById('topWallet').innerText = '₹' + userData.wallet;
+      document.getElementById('walletBal').innerText = '₹' + userData.wallet;
+      document.getElementById('profName').innerText = userData.name;
+      document.getElementById('profUid').innerText = userData.ffUid;
+      document.getElementById('profEmail').innerText = userData.email;
+    }
+  });
+}
+
+function loadSettings() {
+  onSnapshot(doc(db, 'settings', 'payment'), (snap) => {
+    document.getElementById('adminUpiText').innerText = snap.exists() ? snap.data().upiId : 'Set UPI in Admin App';
+  });
+}
+
+window.copyUpi = () => {
+  navigator.clipboard.writeText(document.getElementById('adminUpiText').innerText);
+  alert('UPI ID Copied!');
+};
+
+function loadMatches() {
+  const q = query(collection(db, 'matches'), orderBy('createdAt', 'desc'));
+  onSnapshot(q, (snap) => {
+    const box = document.getElementById('matchList');
+    if (snap.empty) { box.innerHTML = '<div class="card">No matches scheduled yet.</div>'; return; }
+    box.innerHTML = '';
+    snap.forEach((d) => {
+      const m = d.data();
+      const joined = (m.players || []).some(p => p.uid === currentUser.uid);
+      const full = (m.players || []).length >= m.maxPlayers;
+      box.innerHTML += `
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span class="badge">${m.mode} •${m.map}</span>
+            <span style="font-size:12px; color:var(--muted);">${m.time}</span>
+          </div>
+          <h3 style="margin:8px 0 4px;">${m.title}</h3>
+          <div class="match-grid">
+            <div><span>Prize Pool</span><strong>₹${m.prize}</strong></div>
+            <div><span>Per Kill</span><strong>₹${m.perKill}</strong></div>
+            <div><span>Entry Fee</span><strong style="color:var(--gold);">₹${m.entry}</strong></div>
+          </div>
+          <div style="font-size:12px; color:var(--muted); margin-bottom:8px;">
+            Slots: ${(m.players \vert{}\vert{} []).length}/${m.maxPlayers}
+          </div>
+          ${joined ? `
+            <button class="btn btn-green" disabled>Joined ✓</button>
+            <div class="room-box">
+              <strong>Room ID:</strong> ${m.roomId || 'Will show 10 min before match'}<br>
+              <strong>Password:</strong> ${m.roomPass || '---'}
+            </div>
+          ` : `
+            <button class="btn btn-primary" ${full ? 'disabled' : ''} onclick="joinMatch('${d.id}', ${m.entry})">
+              ${full ? 'Match Full' : 'Join Match (₹' + m.entry + ')'}
+            </button>
+          `}
+        </div>`;
+    });
+  });
+}
+
+window.joinMatch = async (matchId, entry) => {
+  if (!userData || userData.wallet < entry) return alert('Insufficient wallet balance! Add cash first.');
+  if (!confirm(`Pay ₹${entry} from wallet to join this match?`)) return;
+  try {
+    await updateDoc(doc(db, 'users', currentUser.uid), { wallet: increment(-entry) });
+    await updateDoc(doc(db, 'matches', matchId), {
+      players: arrayUnion({ uid: currentUser.uid, name: userData.name, ffUid: userData.ffUid })
+    });
+    alert('Joined successfully! Room ID will appear on this match card.');
+  } catch (e) { alert(e.message); }
+};
+
+window.submitDeposit = async () => {
+  const amt = Number(document.getElementById('depAmt').value);
+  const utr = document.getElementById('depUtr').value.trim();
+  if (amt < 10 || utr.length < 6) return alert('Enter valid amount (min ₹10) and UTR');
+  await addDoc(collection(db, 'transactions'), {
+    uid: currentUser.uid, userName: userData.name, type: 'deposit', amount: amt, utr, status: 'pending', createdAt: Date.now()
+  });
+  document.getElementById('depAmt').value = '';
+  document.getElementById('depUtr').value = '';
+  alert('Deposit submitted! Balance updates after admin verification.');
+};
+
+window.submitWithdraw = async () => {
+  const amt = Number(document.getElementById('withAmt').value);
+  const upi = document.getElementById('withUpi').value.trim();
+  if (amt < 50 || !upi.includes('@')) return alert('Min withdraw ₹50 and enter valid UPI ID');
+  if (userData.wallet < amt) return alert('Insufficient balance');
+  await updateDoc(doc(db, 'users', currentUser.uid), { wallet: increment(-amt) });
+  await addDoc(collection(db, 'transactions'), {
+    uid: currentUser.uid, userName: userData.name, type: 'withdraw', amount: amt, upi, status: 'pending', createdAt: Date.now()
+  });
+  document.getElementById('withAmt').value = '';
+  alert('Withdraw request sent!');
+};
+
+function loadTransactions(uid) {
+  const q = query(collection(db, 'transactions'), where('uid', '==', uid), orderBy('createdAt', 'desc'));
+  onSnapshot(q, (snap) => {
+    const box = document.getElementById('txList');
+    if (snap.empty) { box.innerHTML = 'No transactions yet.'; return; }
+    box.innerHTML = '';
+    snap.forEach((d) => {
+      const t = d.data();
+      box.innerHTML += `
+        <div class="tx-row">
+          <div>
+            <strong style="text-transform:capitalize;">${t.type}</strong><br>
+            <span style="font-size:11px; color:var(--muted);">${t.utr || t.upi || ''}</span>
+          </div>
+          <div style="text-align:right;">
+            <strong>₹${t.amount}</strong><br>
+            <span class="status-${t.status}" style="font-size:11px; text-transform:uppercase;">${t.status}</span>
+          </div>
+        </div>`;
+    });
+  });
+}
+
+window.switchTab = (tab, btn) => {
+  ['Matches', 'Wallet', 'Profile'].forEach(t => document.getElementById('tab' + t).classList.add('hidden'));
+  document.getElementById('tab' + tab).classList.remove('hidden');
+  document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+};
+
+window.showBox = (id) => {
+  document.getElementById('depositBox').classList.add('hidden');
+  document.getElementById('withdrawBox').classList.add('hidden');
+  document.getElementById(id).classList.remove('hidden');
+};
+</script>
+</body>
+</html>
